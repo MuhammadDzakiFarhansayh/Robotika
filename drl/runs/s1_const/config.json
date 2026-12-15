@@ -1,0 +1,38 @@
+{
+  "env_kwargs": {
+    "current_mode": "constant",
+    "current_speed_max": 0.3,
+    "drag_uncertainty": 0.2,
+    "max_steps": 400
+  },
+  "wrapper_kwargs": {
+    "dofs": [
+      0,
+      1,
+      2,
+      5
+    ],
+    "use_integral": true
+  },
+  "args": {
+    "stage": "constant",
+    "steps": 300000,
+    "seed": 1,
+    "out": "runs/s1_const",
+    "init_from": "runs/s1_none",
+    "n_envs": 1,
+    "dofs": "0,1,2,5",
+    "no_integral": false,
+    "drag_unc": 0.2,
+    "max_steps": 400,
+    "eval_freq": 10000,
+    "eval_episodes": 10,
+    "lr": 0.0003,
+    "batch": 256,
+    "buffer": 300000,
+    "net": "256,256",
+    "threads": 1
+  },
+  "train_seconds": 12144.601081609726,
+  "steps_per_second": 24.702334641051547
+}
