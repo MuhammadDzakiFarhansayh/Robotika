@@ -1,0 +1,199 @@
+% ============================================================================
+% Person 5 sections — paste into the group's IEEEtran main.tex
+%   Abstract, Introduction, Stress-test subsection (for Experiments & Results),
+%   Conclusion & Future Work, and the BibTeX entries at the bottom (move to refs.bib).
+% Labels referenced from other members' sections (edit if yours differ):
+%   sec:formulation, sec:classical, sec:drl, sec:analysis, sec:experiments, sec:discussion
+% Fill in: <YOUTUBE LINK>
+% ============================================================================
+
+\begin{abstract}
+Small work-class underwater vehicles must hold their position close to structures while being pushed by
+ocean currents that are neither measured nor known in advance. We study station keeping of a BlueROV2 Heavy
+(6 degrees of freedom, eight thrusters with saturation and third-order lag) under unknown constant and
+time-varying currents and $\pm 20\,\%$ hydrodynamic-parameter uncertainty, and compare two families of
+controllers on an identical Gymnasium simulator built on Fossen's model and the experimentally identified
+parameters of von Benzon \emph{et al.}. The classical approach is a sliding mode controller with a boundary
+layer and a nonlinear disturbance observer (SMC+DOB); the learning approach is Soft Actor-Critic (SAC) trained
+with domain randomisation and a current curriculum. Over 20 seeds per scenario, SMC+DOB reaches sub-centimetre
+steady-state error with 2--6$\times$ less thrust and about two orders of magnitude less command chattering
+than SAC, which settles with a 6--17\,cm offset. A stress test beyond the design envelope shows that SAC
+degrades smoothly but fails for currents above its training range (success 37\,\% at 0.3\,m/s, 0\,\% at
+0.6\,m/s), whereas a 6-DOF SMC+DOB still succeeds in 95\,\% of runs at 0.6\,m/s; under sensor noise SAC keeps
+its accuracy but triples its thrust. Controlling only four DOF (as both controllers do by default) lets the
+vehicle tilt by up to $60^\circ$ in strong currents, which is the dominant failure mode.
+Code: \url{https://github.com/MuhammadDzakiFarhansayh/Robotika}; video: \url{<YOUTUBE LINK>}.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Underwater vehicles, station keeping, sliding mode control, disturbance observer, deep reinforcement learning,
+soft actor-critic, ocean current.
+\end{IEEEkeywords}
+
+% ----------------------------------------------------------------------------
+\section{Introduction}
+\label{sec:intro}
+Remotely operated and autonomous underwater vehicles (ROVs/AUVs) are used for inspection of offshore
+foundations, pipelines, aquaculture nets and ship hulls. Most of these tasks require \emph{station keeping}:
+the vehicle must hold a fixed position and heading in front of the structure while a camera or sensor is
+operated. The main difficulty is the ocean current. It acts on the vehicle through the \emph{relative}
+velocity in the hydrodynamic damping and added-mass terms \cite{fossen2021}, its magnitude is comparable to
+the vehicle's own maximum speed (about 0.7\,m/s for a BlueROV2 \cite{vonbenzon2022}), and it is usually not
+measured on small vehicles. In addition, the hydrodynamic coefficients are uncertain, and the thrusters
+saturate and respond with a lag, so that a controller cannot simply cancel the disturbance.
+
+Two families of methods address this problem. Classical model-based robust control---in particular sliding
+mode control (SMC) \cite{slotine1991,utkin1992}---guarantees convergence for bounded disturbances, and a
+disturbance observer (DOB) \cite{chen2004} can estimate the slowly varying current force online, which allows
+a small switching gain and therefore little chattering. von Benzon \emph{et al.} used an SMC as the reference
+controller of their experimentally validated BlueROV2 benchmark \cite{vonbenzon2022}. Deep reinforcement
+learning (DRL), on the other hand, learns a feedback policy directly from interaction with a simulator and
+needs no explicit model in the controller; off-policy actor--critic methods such as Soft Actor-Critic (SAC)
+\cite{haarnoja2018} are sample-efficient enough for continuous thruster control, and domain randomisation
+\cite{tobin2017} is the standard way to make such a policy robust to parameter and disturbance uncertainty.
+The state of the art of both families is reviewed in Sections~\ref{sec:classical} and~\ref{sec:drl}.
+
+Published comparisons between the two families are often hard to interpret because the methods are tested on
+different vehicles, simulators or disturbance models. This paper compares them on exactly the same footing.
+Our contributions are:
+\begin{enumerate}
+  \item an open-source Gymnasium simulator of the BlueROV2 Heavy in 6 DOF with quaternion kinematics,
+        constant and time-varying (Ornstein--Uhlenbeck) currents, randomised drag and added mass, and the
+        identified thruster curve and lag of \cite{vonbenzon2022};
+  \item an SMC with boundary layer and nonlinear DOB, with a Lyapunov stability and chattering analysis;
+  \item a SAC controller with integral-error observations, domain randomisation and a current curriculum,
+        trained with three random seeds;
+  \item a paired benchmark (same scenarios, same seeds, same thruster allocation) and a stress test beyond
+        the design envelope in current speed and sensor noise, with side-by-side 3D animations.
+\end{enumerate}
+Section~\ref{sec:formulation} states the problem and the model, Sections~\ref{sec:classical}--\ref{sec:analysis}
+describe and analyse both methods, Section~\ref{sec:experiments} reports the experiments,
+Section~\ref{sec:discussion} discusses the trade-offs and Section~\ref{sec:conclusion} concludes.
+
+% ----------------------------------------------------------------------------
+% >>> Put this subsection at the end of Section "Experiments and Results" (after the S1--S4 benchmark)
+\subsection{Stress Test beyond the Design Envelope}
+\label{sec:stress}
+The benchmark scenarios S1--S4 draw the current speed uniformly up to 0.3\,m/s (0.45\,m/s in S4), so most
+episodes use moderate currents. To find where each controller breaks, we ran two additional sweeps
+(\texttt{stress\_viz/stress\_test.py}) with 20 seeds per point, the same seeds for every controller, and the
+three SAC training seeds pooled (60 episodes per point). All metrics are computed from the true state.
+
+\emph{Current speed.} The constant current is rescaled after reset to an exact magnitude between 0 and
+0.6\,m/s (random direction), i.e.\ up to twice the training/design range; drag and added mass are randomised
+by $\pm20\,\%$ and $\pm10\,\%$. \emph{Sensor noise.} Zero-mean Gaussian noise is added to all 13
+observations, with $\sigma_p\in\{0,0.5,1,2,4\}$\,cm on the position error, $\sigma_p/2$ on the linear and
+angular velocities and $\sigma_p/4$ on the quaternion components, at a fixed current of 0.2\,m/s. The noise is
+injected below both controllers, so the DOB of the SMC and the integral states of the SAC policy are also
+corrupted.
+
+Fig.~\ref{fig:stress_current} shows that the steady-state error of SAC grows from 7\,cm at rest to 18\,cm at
+0.3\,m/s and over 1\,m at 0.6\,m/s, and its success rate drops from 98\,\% to 37\,\% at the edge of the
+training range and to 0\,\% at 0.6\,m/s; it also uses 1.5--4$\times$ the thrust of SMC at every speed. The 4-DOF
+SMC+DOB keeps the position error below 2\,mm at all speeds, but because roll and pitch are not controlled,
+the moment of the horizontal thrusters (mounted below the centre of gravity) together with the very small
+metacentric height of the BlueROV2 tilts the vehicle by $18^\circ$ at 0.3\,m/s and $68^\circ$ at 0.6\,m/s, so
+its success rate falls to 20\,\% and 5\,\%. The 6-DOF SMC+DOB, which also commands roll and pitch moments,
+stays level and succeeds in 100\,\% of the runs up to 0.5\,m/s and 95\,\% at 0.6\,m/s, where the thrusters
+start to saturate. Since the SAC policy also commands only four DOF, part of its failures at high speed have
+the same cause (tilt of $38^\circ$ at 0.5\,m/s).
+
+Under sensor noise (Fig.~\ref{fig:stress_noise}) the SMC error grows approximately linearly with $\sigma_p$
+(0.26\,cm at $\sigma_p=1$\,cm, 1.1\,cm at 4\,cm) while its success rate stays at 100\,\%; its command
+chattering rises from 0.0015 to 0.16 because the DOB (bandwidth $L=3\,\mathrm{s^{-1}}$) and the damping term
+pass the noise to the thrusters. SAC keeps its (larger) 9--10\,cm error, but its chattering increases from
+0.19 to 0.73 and its mean thrust from 45\,N to 133\,N, i.e.\ the policy reacts strongly to noise it has never
+seen during training. Noise therefore costs SMC accuracy and SAC energy.
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_stress_current.png}
+  \caption{Stress test 1: constant current of fixed magnitude (mean $\pm$ std, 20 seeds; SAC: 3 training
+  seeds pooled). The dotted line marks the training/design limit of 0.3\,m/s. Success requires
+  $\|e_p\|<0.2$\,m and attitude error $<0.2$\,rad at the end of the 20\,s episode.}
+  \label{fig:stress_current}
+\end{figure*}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{figures/fig_stress_noise.png}
+  \caption{Stress test 2: Gaussian sensor noise on all observations at a 0.2\,m/s current. The two SMC variants
+  overlap in the first, third and fourth panels.}
+  \label{fig:stress_noise}
+\end{figure*}
+
+% Optional (if space allows): a still frame of the side-by-side animation
+% \begin{figure}[t]
+%   \centering
+%   \includegraphics[width=\columnwidth]{figures/still_stress.png}
+%   \caption{Same episode for both controllers: time-varying current of 0.5\,m/s and $\sigma_p=1$\,cm.
+%   SMC+DOB (6-DOF, left) stays at the target; SAC (right) is pushed 0.7\,m away and tilts by $68^\circ$.}
+%   \label{fig:still}
+% \end{figure}
+
+% ----------------------------------------------------------------------------
+\section{Conclusion and Future Work}
+\label{sec:conclusion}
+We compared a sliding mode controller with a nonlinear disturbance observer and a Soft Actor-Critic policy
+for station keeping of a BlueROV2 Heavy under unknown ocean currents, on the same 6-DOF simulator, with the
+same thruster allocation, scenarios and random seeds. Within the design range, both methods kept the
+vehicle inside the 20\,cm tolerance in most episodes, but they did so very differently: SMC+DOB removed the
+steady-state error almost completely (sub-millimetre to millimetre) with smooth commands and low energy,
+because the observer estimates the current force and the model-based term cancels the known dynamics,
+while SAC learned a usable policy without any model in the controller but settled with a 6--17\,cm offset
+and used 2--6$\times$ more thrust and far more chattering. The stress test showed the most important
+difference: the learned policy does not extrapolate---its success rate fell to 37\,\% at the edge of its
+training range and to zero at twice that current---whereas the observer-based controller degrades only
+when the thrusters saturate. It also showed that, for this vehicle, controlling only surge, sway, heave and
+yaw is not sufficient in strong currents: the uncontrolled roll and pitch become the dominant failure mode
+for both methods, and commanding all six DOF removes it. Sensor noise mainly reduces the accuracy of SMC and
+mainly increases the energy use of SAC. The DRL approach remains attractive when an accurate model is not
+available, and both methods have similar computation times (about 0.5\,ms per step on a CPU), so both are
+real-time capable.
+
+The study has limitations: all results are in simulation; the tether, waves, and the actual navigation
+sensors (DVL, IMU, pressure sensor) and their estimator are not modelled; only station keeping was evaluated;
+and the SAC policies were trained with a limited budget (500k steps, three seeds) and only 4-DOF actions.
+Future work includes (i) training SAC with 6-DOF actions, a recurrent or history-based policy and noise
+randomisation, (ii) residual reinforcement learning on top of SMC+DOB, which combines the guarantees of the
+observer with learned compensation of unmodelled effects, (iii) adapting the observer bandwidth to the
+noise level, (iv) path-following and trajectory-tracking tasks, which the simulator already supports, and
+(v) validation on a real BlueROV2 in a test tank with a tether model.
+
+% ============================================================================
+% BibTeX entries (move to refs.bib; remove duplicates already added by other members)
+% ============================================================================
+% @book{fossen2021,
+%   author    = {Fossen, Thor I.},
+%   title     = {Handbook of Marine Craft Hydrodynamics and Motion Control},
+%   edition   = {2nd},
+%   publisher = {Wiley},
+%   year      = {2021}}
+% @article{vonbenzon2022,
+%   author  = {von Benzon, Malte and S{\o}rensen, Fredrik Fogh and Uth, Esben and Jouffroy, Jerome and
+%              Liniger, Jesper and Pedersen, Simon},
+%   title   = {An Open-Source Benchmark Simulator: Control of a {BlueROV2} Underwater Robot},
+%   journal = {Journal of Marine Science and Engineering},
+%   volume  = {10}, number = {12}, pages = {1898}, year = {2022},
+%   doi     = {10.3390/jmse10121898}}
+% @book{slotine1991,
+%   author = {Slotine, Jean-Jacques E. and Li, Weiping},
+%   title = {Applied Nonlinear Control}, publisher = {Prentice Hall}, year = {1991}}
+% @book{utkin1992,
+%   author = {Utkin, Vadim I.},
+%   title = {Sliding Modes in Control and Optimization}, publisher = {Springer}, year = {1992}}
+% @article{chen2004,
+%   author  = {Chen, Wen-Hua},
+%   title   = {Disturbance Observer Based Control for Nonlinear Systems},
+%   journal = {IEEE/ASME Transactions on Mechatronics},
+%   volume  = {9}, number = {4}, pages = {706--710}, year = {2004}}
+% @inproceedings{haarnoja2018,
+%   author    = {Haarnoja, Tuomas and Zhou, Aurick and Abbeel, Pieter and Levine, Sergey},
+%   title     = {Soft Actor-Critic: Off-Policy Maximum Entropy Deep Reinforcement Learning with a Stochastic Actor},
+%   booktitle = {Proc. 35th Int. Conf. Machine Learning (ICML)},
+%   pages     = {1861--1870}, year = {2018}}
+% @inproceedings{tobin2017,
+%   author    = {Tobin, Josh and Fong, Rachel and Ray, Alex and Schneider, Jonas and Zaremba, Wojciech and Abbeel, Pieter},
+%   title     = {Domain Randomization for Transferring Deep Neural Networks from Simulation to the Real World},
+%   booktitle = {Proc. IEEE/RSJ Int. Conf. Intelligent Robots and Systems (IROS)},
+%   pages     = {23--30}, year = {2017}}
